@@ -1,0 +1,19 @@
+// Cloudflare Workers の設定
+// - src/worker.js：受付係（/api/read＝AI読み取り、/api/data＝データを読む、/api/post＝投稿を保存）
+// - public：画面（それ以外のアクセスはここから返す）
+// - 入口（/ と /index.html）も受付係を通す：古い workers.dev の住所から gomi.takosumi.app へ案内するため（2026-12-17）
+// - ratelimits：同じ人からの書き込み・読み取りは1分に10回まで
+{
+  "name": "gomi-navi",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/", "/index.html"] },
+  // 秘密ではない設定はここに書く（鍵は Cloudflare の Secret にだけ置く）
+  "vars": { "SUPABASE_URL": "https://skfknyhonwplollxaixa.supabase.co" },
+  "keep_vars": true,
+  // 毎日 3:17（日本時間）に古い記録をお掃除
+  "triggers": { "crons": ["17 18 * * *", "13 0 * * 1"] },  // 毎日3:17お掃除／月曜9:13週間レポート（日本時間）
+  "ratelimits": [
+    { "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ]
+}

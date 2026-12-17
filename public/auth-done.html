@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ログイン中…｜成田ゴミ袋ナビ</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:light-dark(#f6f8fa,#11161b);color:light-dark(#17212b,#eef3f7);font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;text-align:center;padding:24px}
+.box{max-width:420px}
+h1{font-size:1.4rem;margin:0 0 10px}
+p{color:light-dark(#5b6875,#a7b3bf);line-height:1.7}
+a{display:inline-block;margin-top:14px;background:#1d5fd6;color:#fff;text-decoration:none;font-weight:800;padding:14px 22px;border-radius:14px}
+</style>
+</head>
+<body>
+<div class="box"><h1 id="t">ログインしています…</h1><p id="m">そのままお待ちください。</p><a id="go" href="/" hidden>アプリに戻る</a></div>
+<script>
+// Googleのログインが終わると、ここに戻ってくる（URLの # のあとにログイン情報がつく）
+// ログイン情報をサーバーに預けて、アプリ本体が受け取れるようにする
+(async()=>{
+  const qs=new URLSearchParams(location.search),pid=qs.get('pid')||'';
+  const h=new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null,'',location.pathname+location.search); // 画面のURLからログイン情報を消す
+  const t=document.getElementById('t'),m=document.getElementById('m'),go=document.getElementById('go');
+  if(qs.get('err')||(qs.get('ok')!=='1'&&(h.get('error')||!h.get('access_token')))){t.textContent='ログインできませんでした';m.textContent='もう一度、アプリの「Googleでログイン」からお試しください。'+(qs.get('err')?'（'+qs.get('err')+'）':'');go.hidden=false;return}
+  let ok=false;
+  if(qs.get('ok')==='1')ok=true;else{
+  try{const r=await (await fetch('/api/auth/handoff',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({pid,access_token:h.get('access_token'),refresh_token:h.get('refresh_token'),expires_in:h.get('expires_in')})})).json();ok=!!r.ok}catch(e){}
+  }
+  if(!ok){t.textContent='ログインできませんでした';m.textContent='通信がうまくいきませんでした。もう一度お試しください。';go.hidden=false;return}
+  t.textContent='ログインできました 🎉';
+  m.innerHTML='ホーム画面のアプリから開いた方は、<b>左上の「完了」</b>でこの画面を閉じて、アプリに戻ってください。';
+  go.hidden=false;
+  setTimeout(()=>location.replace('/'),2500); // ふつうのブラウザなら、そのままアプリへ戻る
+})();
+</script>
+</body>
+</html>

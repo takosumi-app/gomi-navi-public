@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>運営者ダッシュボード｜成田ゴミ袋ナビ</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fa,#10151a);--card:light-dark(#fff,#1a2129);--ink:light-dark(#17212b,#eef3f7);--sub:light-dark(#5b6875,#a7b3bf);--line:light-dark(#e3e8ed,#2b343e);--go:#1d5fd6;--bar:light-dark(#d4e3fb,#1f4a3c)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1.05rem;margin:0 0 10px}
+.sub{color:var(--sub);font-size:.85rem;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi b{display:block;font-size:1.7rem;line-height:1.2}.kpi span{font-size:.8rem;color:var(--sub)}
+.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;font-size:.85rem;padding:5px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border-bottom:0}
+.bar{height:22px;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--line);position:relative;overflow:hidden;font-size:.8rem;display:flex;align-items:center;padding-left:8px;white-space:nowrap}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--go);opacity:.45;border-radius:6px}
+.bar span{position:relative}
+.fb{font-size:.85rem;padding:10px 0;border-bottom:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+.fb small{display:block;color:var(--sub)}
+.empty{color:var(--sub);font-size:.85rem}
+form{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+input,select,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--go);color:#fff;border:0;font-weight:700;cursor:pointer}
+label.chk{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--sub)}
+.err{color:#c0392b;font-size:.9rem;margin-top:10px}
+.rep{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bar);font-size:.85rem}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+button.sec{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line);font-weight:700;padding:8px 12px}
+button.sec:hover{box-shadow:inset 0 0 0 2px var(--go)}
+.form{margin-top:10px;display:grid;gap:8px}
+.form textarea,.form input{width:100%}
+textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:90px}
+.hint{font-size:.78rem;color:var(--sub);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>運営者ダッシュボード</h1>
+  <p class="sub">成田ゴミ袋ナビの使われ方。数字が0のときは「自分（この端末）を除く」を外すと、自分のテストが反映されているか確認できます。名前や連絡先は記録していません（端末ごとのランダムな番号だけ）。</p>
+  <form id="f">
+    <input id="tok" type="password" placeholder="合言葉（ADMIN_TOKEN）" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+    <select id="days"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option></select>
+    <label class="chk"><input type="checkbox" id="me" checked>自分（この端末）を除く</label>
+    <button type="submit">見る</button>
+  </form>
+  <div id="out"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+// 手入力のゆれ（全角の英数字・前後の空白・いろいろな横棒）をならす。サーバー側も同じルールでならして比べる
+const normTok=v=>String(v||'').normalize('NFKC').trim().replace(/[\u2010-\u2015\u2212\u30FC\uFF0D\uFF70]/g,'-');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const st={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
+const myDev=(()=>{try{return JSON.parse(localStorage.getItem('gomi-dev'))}catch(e){return null}})();
+const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+const bars=(list,fmt)=>{if(!list||!list.length)return '<p class="empty">まだ記録がありません</p>';const max=Math.max(...list.map(x=>x[1]));
+  return list.map(([k,v])=>`<div class="row"><div class="bar"><i style="width:${v/max*100}%"></i><span>${esc(fmt?fmt(k):k)}</span></div><b>${v}</b></div>`).join('')};
+const TN={kanen:'可燃',pet:'ペット',pla:'プラ',binkan:'ビン・カン',kana:'金物'},SZ={tokudai:'特大',dai:'大',sho:'小'},SRC={receipt:'レシート（AI）',photo:'値札の写真（AI）','m-receipt':'レシートを手入力','m-tag':'値札を手入力'};
+const MOOD={good:'😊 使いやすかった',soso:'😐 ふつう',bad:'😣 使いにくかった'};
+async function load(){
+  const tok=normTok($('tok').value);st.set('adm',tok);
+  const q=new URLSearchParams({days:$('days').value});if($('me').checked&&myDev)q.set('exclude',myDev);
+  $('out').innerHTML='<p class="sub" style="margin-top:16px">読み込み中…</p>';
+  let r;try{r=await (await fetch('/api/admin/stats?'+q,{headers:{'x-admin-token':encodeURIComponent(tok)}})).json()}catch(e){r={ok:false,reason:'通信できませんでした（'+String(e.message||e).slice(0,80)+'）'}}
+  if(!r.ok){$('out').innerHTML=`<p class="err">${esc(r.reason||r.detail||'読み込めませんでした')}</p>`;return}
+  const f=r.funnel,top=f[0][1],a=r.ai,re=r.retention;
+  $('out').innerHTML=`
+  <div class="kpis">
+    <div class="kpi"><b>${top}</b><span>開いた人（端末）</span></div>
+    <div class="kpi"><b>${f[3][1]}</b><span>投稿した人</span></div>
+    <div class="kpi"><b>${pct(re.returning,re.devices)}</b><span>別の日にまた来た人</span></div>
+    <div class="kpi"><b>${pct(re.multiPosters,re.posters)}</b><span>2回以上投稿した人</span></div>
+    <div class="kpi"><b>${a.avgSec==null?'—':a.avgSec+'<small style="font-size:.9rem">秒</small>'}</b><span>投稿までの平均${a.avgTaps==null?'':`（${a.avgTaps}タップ）`}</span></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>どこで離れたか（ファネル）</h2>${f.map(([k,v])=>`<div class="row"><div class="bar"><i style="width:${top?v/top*100:0}%"></i><span>${esc(k)}</span></div><b>${v}<small style="color:var(--sub);font-weight:500"> ${pct(v,top)}</small></b></div>`).join('')}
+      <p class="hint">いちばん大きく減っている段階が、いちばん直す価値のある場所です。</p></div>
+    <div class="card"><h2>AIの読み取り</h2>
+      <div class="row"><span>読み取った回数</span><b>${a.reads}</b></div>
+      <div class="row"><span>読み取りにかかった時間（平均）</span><b>${a.readSec!=null?a.readSec+'秒':'—'}${a.readKB!=null?`<small>（写真 ${a.readKB}KB）</small>`:''}</b></div>
+      <div class="row"><span>ゴミ袋を見つけた率</span><b>${pct(a.found,a.reads)}</b></div>
+      <div class="row"><span>文字が小さすぎた率</span><b>${pct(a.small,a.reads)}</b></div>
+      <div class="row"><span>エラーになった回数</span><b>${a.errors}</b></div>
+      <div class="row"><span>「最初から手で入力」率（投稿あたり）</span><b>${pct(a.fixes,a.posts)}</b></div>
+      <div class="row"><span>確認画面で直した率（投稿あたり）</span><b>${pct((r.fixes||{}).n||0,a.posts)}</b></div>
+      <p class="hint">直した率が高いほど、AIの読み間違いが多いということです。</p></div>
+    <div class="card"><h2>🔧 AIがよく間違えるところ</h2>
+      ${(r.fixes&&r.fixes.n)?Object.entries(r.fixes.by).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`<div class="row"><span>${esc(({shop:'お店',date:'日付',type:'袋の種類',size:'サイズ',price:'値段',del:'行を消した',add:'袋を足した'})[k]||k)}</span><b>${v}回</b></div>`).join('')
+        +`<details style="margin-top:8px"><summary>最近の直しかた（AI → 人）</summary>${r.fixes.recent.map(x=>`<div class="row" style="flex-wrap:wrap"><span><small style="color:var(--sub)">${esc(String(x.at||'').slice(5,16).replace('T',' '))}・${x.src==='receipt'?'レシート':'値札'}${x.rs?'・'+esc(x.rs):''}</small><br>${esc(x.b||'')} → <b>${esc(x.a||'')}</b>${x.shop?`<br><small>お店：${esc(x.shop)}</small>`:''}</span></div>`).join('')}</details>`
+        :'<p class="empty">まだありません</p>'}
+      ${(r.quality||[]).length?`<div class="row"><span>暗い・ぶれで撮り直しを案内</span><b>${r.quality.map(([k,v])=>k+' '+v+'回').join('・')}</b></div>`:''}
+      ${r.shopGuess&&r.shopGuess.n?`<div class="row"><span>値札からのお店の推測が当たった率</span><b>${pct(r.shopGuess.hit,r.shopGuess.n)}<small>（${r.shopGuess.n}回）</small></b></div>`:''}
+      <p class="hint">確認画面で人が直した内容です（写真は残していません）。同じ間違いが続いたら、Claudeに見せればAIへの指示を直せます。表記は「種類/サイズ/値段」。</p></div>
+    <div class="card"><h2>ひとこと評価</h2>${bars(r.mood,k=>MOOD[k]||k)}</div>
+    <div class="card"><h2>日ごとの人数</h2>${bars(r.daily.slice(-14).reverse())}</div>
+    <div class="card"><h2>😤 イライラ連打（3回以上）</h2>${bars(r.rage)}<p class="hint">ここに出るボタンは、反応が遅いか、押しても分かりにくい可能性があります。</p></div>
+    <div class="card"><h2>👆 ボタンではない所を押した</h2>${bars(r.miss)}<p class="hint">押せると思われている所です。ボタンにするか、見た目を変える候補です。</p></div>
+    <div class="card"><h2>よく押されたボタン</h2>${bars(r.clicks)}</div>
+    <div class="card"><h2>画面のエラー</h2>${bars(r.errors)}</div>
+  </div>
+  <div class="grid">
+    <div class="card" style="grid-column:1/-1"><h2>💬 気づいたこと（新しい順）</h2>${r.contacts.length?r.contacts.map(c=>`<div class="fb" data-id="${c.id}"><small>${esc(new Date(c.created_at).toLocaleString('ja-JP'))}・${esc(c.kind)}${c.screen?'・'+esc(c.screen):''}${c.nickname?'・'+esc(c.nickname)+'さん':''}</small>${esc(c.message)}
+      ${c.reply?`<div class="rep">↩️ 返信済み（${esc(new Date(c.replied_at).toLocaleDateString('ja-JP'))}）：${esc(c.reply)}</div>`:''}
+      <div class="acts"><button type="button" class="sec" data-act="reply">${c.reply?'返信を直す':'返信する'}</button><button type="button" class="sec" data-act="fixed">直したことに載せる</button></div>
+      <div class="form" hidden></div></div>`).join(''):'<p class="empty">まだありません</p>'}</div>
+    <div class="card" style="grid-column:1/-1"><h2>🌱 みんなの声で直したこと（公開中）</h2>${(r.changes||[]).length?r.changes.map(c=>`<div class="row"><span>${esc(c.title)}${c.credit?`<small style="color:var(--sub)">　💡${esc(c.credit)}さん</small>`:''}</span><button type="button" class="sec" data-del="${c.id}">消す</button></div>`).join(''):'<p class="empty">まだありません</p>'}
+      <div class="acts"><button type="button" class="sec" id="addChange">＋ 直したことを書く</button></div><div class="form" id="changeForm" hidden></div></div>
+    <div class="card" style="grid-column:1/-1"><h2>📍 お店の場所チェック</h2>${(r.checkShops||[]).length?r.checkShops.map(x=>`<div class="row" style="flex-wrap:wrap"><span>${esc(x.name)}<br><small style="color:var(--sub)">${esc(x.address||'')}</small></span><span class="acts" style="margin:0;flex-wrap:wrap"><a class="sec" style="text-decoration:none;padding:8px 10px;border-radius:10px;border:1px solid var(--line);color:inherit" href="https://www.google.com/maps/search/${encodeURIComponent(x.name)}" target="_blank" rel="noopener">地図で確かめる</a><button type="button" class="sec" data-fix="${x.id}" data-act="outside_sells">市外・成田の袋あり</button><button type="button" class="sec" data-fix="${x.id}" data-act="outside">市外・袋なし</button><button type="button" class="sec" data-fix="${x.id}" data-act="drop">お店がない</button><button type="button" class="sec" data-fix="${x.id}" data-act="coords">場所を入れる</button></span></div>`).join(''):'<p class="empty">ありません 👍</p>'}
+      <p class="hint">場所を自動で調べられなかったお店です。成田市外でも成田市の袋を売っているお店（ジョイフル本田など）は「市外・成田の袋あり」で地図に出ます（市外の印つき）。売っていなければ「市外・袋なし」。見つからない・閉店なら「お店がない」で地図から外れます。成田市内なら、Googleマップでお店を長押しして出る数字（例：35.77, 140.31）を「場所を入れる」に貼ると、ピンが立ちます。</p></div>
+    <div class="card" style="grid-column:1/-1"><h2>🏪 新しいお店（確認待ち）</h2>${(r.newShops||[]).length?r.newShops.map(x=>`<div class="row"><span>${esc(x.name)}<br><small style="color:var(--sub)">実在する小売店で、ゴミ袋を売っていそうなら「OK」。飲食店・いたずらなら「却下」</small></span><span class="acts" style="margin:0"><a class="sec" style="text-decoration:none;padding:8px 10px;border-radius:10px;border:1px solid var(--line);color:inherit" href="https://www.google.com/maps/search/${encodeURIComponent(x.name+' 成田')}" target="_blank" rel="noopener">地図で確かめる</a><button type="button" class="sec" data-shop="${x.id}" data-act="ok">OK</button><button type="button" class="sec" data-shop="${x.id}" data-act="reject">却下</button></span></div>`).join(''):'<p class="empty">ありません 👍</p>'}
+      <p class="hint">投稿で新しいお店の名前が来ると、ここに入り、Slackに通知が届きます。お店と値段は、投稿した人の位置ですぐ地図に出ます（「確認中」の印つき）。いたずら・飲食店なら「却下」で、そのお店と投稿がすべて消えます。</p></div>
+    <div class="card" style="grid-column:1/-1"><h2>🕵️ 確認待ちの投稿（デマ対策）</h2>${r.posts.filter(p=>p.status==='pending').length?r.posts.filter(p=>p.status==='pending').map(p=>`<div class="row"><span>${esc(p.shop)}　<b>${p.price}円</b>（${esc(TN[p.type]||p.type)}・${esc(SZ[p.size]||p.size)}・${p.sheets}枚）<br><small style="color:var(--sub)">${esc(p.seen_on)}・${esc(SRC[p.source]||p.source)}${p.note?'・理由：'+esc(p.note):''}</small></span><span class="acts" style="margin:0"><button type="button" class="sec" data-post="${p.id}" data-st="ok">OK</button><button type="button" class="sec" data-post="${p.id}" data-st="hidden">隠す</button></span></div>`).join(''):'<p class="empty">ありません 👍</p>'}
+      <p class="hint">投稿はすべて、すぐ表示されています（確認前のものは「確認中」の印つき）。ここに来るのは「手入力」「AIの値段と違う」「相場から大きく外れる」「短時間に連投」のどれかです。別の人が同じ値段を投稿すると、自動でOKになります。</p></div>
+    <div class="card"><h2>最近の投稿</h2>${r.posts.length?r.posts.slice(0,30).map(p=>`<div class="row"><span>${esc(p.shop)}<br><small style="color:var(--sub)">${esc(p.seen_on)}・${esc(SRC[p.source]||p.source)}・${p.status==='pending'?'確認待ち':p.status==='hidden'?'非表示':'反映中'}</small></span><b>${p.price}円</b></div>`).join(''):'<p class="empty">まだありません</p>'}</div>
+  </div>
+  <p class="hint">集計した記録：${r.events}件（直近${r.days}日）</p>`;
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();load()});
+// ---- 返信・直したことの公開 ----
+const post=(path,body)=>fetch(path,{method:'POST',headers:{'content-type':'application/json','x-admin-token':encodeURIComponent(normTok($('tok').value))},body:JSON.stringify(body)}).then(r=>r.json()).catch(()=>({ok:false}));
+function changeForm(box,pre){
+  box.hidden=false;box.innerHTML=`<input class="ti" maxlength="80" placeholder="直したこと（例：地図のピンを押しやすくしました）" value="${esc(pre.title||'')}">
+   <textarea class="bo" maxlength="600" placeholder="くわしく（任意）"></textarea>
+   <input class="cr" maxlength="20" placeholder="紹介する名前（任意。例：みさと台のたく）" value="${esc(pre.credit||'')}">
+   <div class="acts"><button type="button" class="ok">公開する</button><button type="button" class="sec cancel">やめる</button></div>`;
+  box.querySelector('.cancel').onclick=()=>{box.hidden=true};
+  box.querySelector('.ok').onclick=async()=>{const title=box.querySelector('.ti').value.trim();if(!title)return box.querySelector('.ti').focus();
+    const r=await post('/api/admin/change',{title,body:box.querySelector('.bo').value,credit:box.querySelector('.cr').value,contact_id:pre.contact_id});
+    if(r.ok)load();else alertBox(box,r)};
+}
+function alertBox(box,r){const p=document.createElement('p');p.className='err';p.textContent=r.reason||r.detail||'保存できませんでした';box.appendChild(p)}
+$('out').addEventListener('click',async e=>{
+  const fx=e.target.closest('[data-fix]');
+  if(fx){let body={id:+fx.dataset.fix,action:fx.dataset.act};
+    if(body.action==='coords'){const c=prompt('Googleマップで長押しして出た数字を貼ってください（例：35.77, 140.31）');if(!c)return;body.coords=c}
+    const r=await post('/api/admin/shopfix',body);if(r.ok)load();else alert(r.reason||r.detail||'変更できませんでした');return}
+  const shb=e.target.closest('[data-shop]');
+  if(shb){if(shb.dataset.act==='reject'&&!confirm('このお店を却下して、投稿を非表示にしますか？'))return;
+    const r=await post('/api/admin/shop',{id:+shb.dataset.shop,action:shb.dataset.act});if(r.ok)load();else alert(r.reason||r.detail||'変更できませんでした');return}
+  const pb=e.target.closest('[data-post]');
+  if(pb){const r=await post('/api/admin/post',{id:+pb.dataset.post,status:pb.dataset.st});if(r.ok)load();else alert(r.reason||r.detail||'変更できませんでした');return}
+  const del=e.target.closest('[data-del]');
+  if(del){if(confirm('この「直したこと」を公開ページから消しますか？')){const r=await post('/api/admin/change',{delete:+del.dataset.del});if(r.ok)load()}return}
+  if(e.target.id==='addChange')return changeForm($('changeForm'),{});
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const item=b.closest('.fb'),box=item.querySelector('.form'),id=+item.dataset.id;
+  if(b.dataset.act==='fixed'){const nick=(item.querySelector('small').textContent.match(/・([^・]+)さん$/)||[])[1]||'';return changeForm(box,{credit:nick,contact_id:id})}
+  box.hidden=false;box.innerHTML=`<textarea class="rt" maxlength="4000" placeholder="返事を書く（次にアプリを開いたとき、相手の💬に届きます）"></textarea><div class="acts"><button type="button" class="ok">返信を送る</button><button type="button" class="sec cancel">やめる</button></div>`;
+  box.querySelector('.cancel').onclick=()=>{box.hidden=true};
+  box.querySelector('.ok').onclick=async()=>{const reply=box.querySelector('.rt').value.trim();if(!reply)return box.querySelector('.rt').focus();
+    const r=await post('/api/admin/reply',{id,reply});if(r.ok)load();else alertBox(box,r)};
+  box.querySelector('.rt').focus();
+});
+const saved=st.get('adm');if(saved){$('tok').value=saved;load()}
+</script>
+</body>
+</html>

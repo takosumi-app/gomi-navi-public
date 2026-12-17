@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /admin.html
+Disallow: /auth-done.html
+Sitemap: https://gomi.takosumi.app/sitemap.xml

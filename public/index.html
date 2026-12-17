@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>成田ゴミ袋ナビ</title>
+<meta name="description" content="千葉県成田市の指定ごみ袋の値段を、市民どうしで教えあえる無料のアプリ。いちばん安いお店が地図でわかります。レシートや値札を撮るだけで投稿できます。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="成田ゴミ袋ナビ">
+<meta property="og:title" content="成田ゴミ袋ナビ｜指定ごみ袋の値段を、みんなで">
+<meta property="og:description" content="成田市の指定ごみ袋、いちばん安いお店が地図でわかる。レシートを撮るだけで値段を教えあえます。">
+<meta property="og:url" content="https://gomi.takosumi.app/">
+<meta property="og:image" content="https://gomi.takosumi.app/og.png?v=2">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://gomi.takosumi.app/">
+<!-- ホーム画面に追加したときの名前とアイコン（名前は短くして「…」で切れないように） -->
+<meta name="apple-mobile-web-app-title" content="ゴミ袋ナビ">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1d5fd6">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="manifest" href="/manifest.webmanifest?v=3">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css?v=20261220">
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <h1><span class="cityName vh" id="cityName">成田</span>ゴミ袋ナビ<small>指定ごみ袋の値段を、みんなで</small></h1>
+  <div class="citySw" id="citySw" role="group" aria-label="見る市をえらぶ（画面を横にスライドしても切り替えられます）"><button type="button" data-city="narita" aria-pressed="true" aria-label="成田市">成田</button><button type="button" data-city="tomisato" aria-pressed="false" aria-label="富里市">富里</button></div>
+  <div class="topbtns"><button class="burger fbBtn" id="fbBtn" type="button" aria-label="気づいたことを送る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14h4"/></svg></button>
+  <button class="burger" id="menuBtn" type="button" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+</div>
+<nav class="tabs" aria-label="ページ"><div>
+  <button class="tab" type="button" data-go="compare" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>安いお店を見る</button>
+  <button class="tab" type="button" data-go="give"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>値段を載せる</button>
+</div></nav>
+</header>
+<button class="replyToast" id="replyToast" type="button" hidden>📮 運営から返事が届いています<span>見る ›</span></button>
+
+<!-- 袋のことを聞く：画面の端に寄せられる丸いボタン（ドラッグで移動・端の外へ押すと半分隠れる） -->
+<button class="askFab" id="askBtn" type="button" aria-label="袋のことを聞く（どこが安い？ どっちがお得？）"><svg class="askFabIcon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.4c-.5.4-1.3 0-1.3-.6V16A2.5 2.5 0 0 1 4 13.5z" fill="#fff"/><path d="M10.3 7.6a1.9 1.9 0 0 1 3.6.8c0 1.3-1.9 1.6-1.9 2.8" fill="none" style="stroke:var(--go)" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="13.2" r="1.05" style="fill:var(--go)"/></svg><span class="askFabTip" id="askTip" hidden>袋のこと、聞いてね</span></button>
+
+<main id="pageCompare" class="wrap" aria-live="polite">
+  <p class="note" id="topNote">試作版です。「コーナン そよら成田ニュータウン店」の1件だけ実際の情報で、ほかのお店と価格はサンプルです。</p>
+  <section class="shopRank" id="rankBox" hidden></section>
+  <h2 class="secT mapH" id="mapH"><span aria-hidden="true">🗺</span> 地図で見る</h2>
+  <div class="mapCtl" id="mapCtl">
+    <p class="mapHint">袋をえらぶと、その袋を売っているお店が<b class="onMob">下の地図</b><b class="onPc">左の地図</b>に出ます</p>
+    <div class="types" id="types"></div>
+    <div class="sizes" id="sizes"></div>
+  </div>
+  <div id="mapBox" hidden><p class="mapNow" id="mapNow" aria-live="polite"></p><div class="blankBar" id="blankBar" hidden></div><div class="map" id="map"></div><p class="mapnote" id="mapnote">試作用の略地図です（道路や縮尺は正確ではありません）。本番では実際の地図に表示します。</p></div>
+  <h2 class="secT" id="byTypeH">えらんだ袋の値段（お店ごと）</h2>
+  <div id="result"></div>
+  <ul class="list" id="list"></ul>
+  <p class="legend"><span class="sure"><i style="background:#1d5fd6"></i>確か</span>2週間以内・レシートなど ／ <span class="sure"><i style="background:#c98a00"></i>たぶん</span>30日以内 ／ <span class="sure"><i style="background:#8a95a1"></i>古いかも</span>30日以上前</p>
+  <button class="cta" type="button" data-go="give"><span class="cta-ic" aria-hidden="true">＋</span><span><b>値段を載せる</b><small>レシートか値札を撮るだけ</small></span></button>
+</main>
+
+<main id="pageGive" class="wrap" hidden>
+  <h2 class="pg">値段を載せる</h2>
+  <p class="ctx1" id="ctxLine" hidden></p>
+  <div class="ways">
+    <button class="way main" type="button" data-way="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h3l1-2h3v13H3z" /><path d="M5 7V5h2v2"/><rect x="13" y="12" width="8" height="6" rx="1"/><path d="M15 15h4"/></svg><b>お店の値札・商品を撮る</b><small>ゴミ袋と値札をいっしょに1枚</small></button>
+    <button class="way main" type="button" data-way="receipt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><b>買ったあと、レシートを撮る</b><small>家からでもOK</small></button>
+  </div>
+  <p class="handLink"><button type="button" class="link" id="handOpen">写真なしで、文字で入力する ›</button></p>
+  <div hidden>
+    <button type="button" data-way="m-tag"></button><button type="button" data-way="m-receipt"></button>
+  <section class="xpSec" aria-labelledby="xpH"><h3 class="secH" id="xpH"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>あなたの経験値と称号</h3>
+  <div class="me" id="meCard"></div>
+  <div class="impact" id="impact" hidden></div>
+  <p class="links"><button class="link" type="button" id="myBtn">自分の投稿</button><button class="link" type="button" id="xpHelp">経験値と称号とは？</button><button class="link" type="button" id="rankBtn">ランキング</button></p>
+  </section>
+  </div>
+</main>
+
+
+<input type="file" id="file" accept="image/*" capture="environment" hidden>
+<input type="file" id="fileLib" accept="image/*" hidden>
+<div class="cam" id="cam" hidden role="dialog" aria-label="カメラ">
+  <video id="camV" playsinline autoplay muted></video>
+  <canvas id="camFreeze" aria-hidden="true"></canvas>
+  <div class="camFrame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="camTop"><button type="button" id="camX" aria-label="閉じる">✕</button><span id="camHint"></span></div>
+  <div class="camBar">
+    <button type="button" id="camLib" aria-label="写真を選ぶ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/></svg><span>写真を選ぶ</span></button>
+    <button type="button" id="camShot" aria-label="撮影"></button>
+    <span class="camSp"></span>
+  </div>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="panel" id="panel"></div></div>
+
+<script src="/js/app.js?v=20261220"></script>
+</body>
+</html>

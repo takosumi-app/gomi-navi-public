@@ -1,0 +1,14 @@
+{
+  "name": "成田ゴミ袋ナビ",
+  "short_name": "ゴミ袋ナビ",
+  "description": "成田市の指定ごみ袋の値段を、みんなで共有する地図",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#11161b",
+  "theme_color": "#1d5fd6",
+  "lang": "ja",
+  "icons": [
+    { "src": "/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png?v=3", "sizes": "512x512", "type": "image/png" }
+  ]
+}
