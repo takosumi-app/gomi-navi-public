@@ -244,7 +244,7 @@ export default {
         if (b.action === 'outside')
           patch = { in_narita: false, handles_bag: 'no' }; // 成田市外で、成田の袋は売っていない：地図に出さない
         else if (b.action === 'outside_sells')
-          patch = { in_narita: false, address: null }; // 成田市外だけど成田の袋を売っている：場所を調べ直してピンを立てる
+          patch = { in_narita: false }; // 成田市外だけど成田の袋を売っている：場所を入れるとピンが立つ
         else if (b.action === 'drop')
           patch = { handles_bag: 'no' }; // 存在しない・扱っていない
         else if (b.action === 'coords') {
@@ -256,7 +256,6 @@ export default {
           patch = { lat, lng, address: '手動で登録（' + new Date().toISOString().slice(0, 10) + '）' };
         } else throw new Error('指定が正しくありません');
         await sb(env, 'shops?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
-        if (b.action === 'outside_sells') await geocodeShops(env, false).catch(() => {});
         return json({ ok: true });
       } catch (e) {
         return json({ ok: false, detail: String(e.message || e).slice(0, 200) }, 400);
@@ -270,7 +269,6 @@ export default {
         if (!(id > 0) || !['ok', 'reject'].includes(b.action)) throw new Error('指定が正しくありません');
         if (b.action === 'ok') {
           await sb(env, 'shops?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ reviewed: true }) });
-          ctx.waitUntil(geocodeShops(env, false).catch(() => {})); // 地図の場所を調べる
         } else {
           await sb(env, 'shops?id=eq.' + id, {
             method: 'PATCH',
@@ -346,15 +344,6 @@ export default {
         });
       } catch (e) {
         return json({ ok: false, changes: [] });
-      }
-    }
-    if (url.pathname === '/api/admin/geocode') {
-      if (!env.ADMIN_TOKEN || url.searchParams.get('token') !== env.ADMIN_TOKEN)
-        return json({ ok: false, reason: '合言葉がちがいます' }, 403);
-      try {
-        return json(await geocodeShops(env, url.searchParams.get('redo') === '1'));
-      } catch (e) {
-        return json({ ok: false, detail: String(e.message || e).slice(0, 300) }, 500);
       }
     }
     // ---- 会員登録・ログイン（メールに届く6けたのコード）。Supabase Auth をサーバー経由で使う ----
@@ -1288,76 +1277,6 @@ async function savePosts(b, env, user) {
   return { ok: saved === results.length, saved, total: results.length, results };
 }
 
-// ---------- お店の場所（座標）を Google の Places API で調べて入れる（運営者だけ。合言葉つき） ----------
-// 成田市の中心付近に寄せて検索し、見つかった住所と座標を保存する。結果は一覧で返すので、目で確かめられる
-async function geocodeShops(env, redo) {
-  if (!env.MAPS_SERVER_KEY) throw new Error('MAPS_SERVER_KEY がまだ設定されていません');
-  // Cloudflare 無料プランは1回の呼び出しで外部への通信が50回まで。1店につき2回（調べる＋保存）使うので、1回20店ずつ進める
-  const q = 'shops?select=id,name,area,in_narita,lat' + (redo ? '' : '&lat=is.null&address=is.null') + '&order=id';
-  const all = await sb(env, q + '&reviewed=is.true').catch(() => sb(env, q));
-  const shops = all.slice(0, 20);
-  const out = [];
-  for (const s of shops) {
-    const q =
-      s.name +
-      (s.in_narita ? ' 成田市' : '') +
-      (s.area && /成田市/.test(s.area) ? ' ' + s.area.replace(/^.*（|）$/g, '') : '');
-    const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'X-Goog-Api-Key': env.MAPS_SERVER_KEY,
-        'X-Goog-FieldMask': 'places.displayName,places.location,places.formattedAddress'
-      },
-      body: JSON.stringify({
-        textQuery: q,
-        languageCode: 'ja',
-        regionCode: 'JP',
-        pageSize: 1,
-        locationBias: { circle: { center: { latitude: 35.776, longitude: 140.318 }, radius: 25000 } }
-      })
-    });
-    const j = await r.json();
-    if (!r.ok) {
-      out.push({ name: s.name, error: j.error?.message || r.status });
-      continue;
-    }
-    const p = j.places?.[0];
-    if (!p) {
-      await sb(env, 'shops?id=eq.' + s.id, {
-        method: 'PATCH',
-        body: JSON.stringify({ address: '要確認：Googleで見つからず' })
-      });
-      out.push({ name: s.name, found: false });
-      continue;
-    }
-    const addr = p.formattedAddress || '';
-    // 成田市の店なのに住所が成田市でなければ、保存せずに要確認にする
-    const suspicious = s.in_narita && !/成田市|成田空港/.test(addr);
-    // 要確認の店も住所だけは記録して、次回から調べ直さない（座標は入れない）
-    await sb(env, 'shops?id=eq.' + s.id, {
-      method: 'PATCH',
-      body: JSON.stringify(
-        suspicious
-          ? { address: '要確認：' + addr }
-          : { lat: p.location.latitude, lng: p.location.longitude, address: addr }
-      )
-    });
-    out.push({ name: s.name, google: p.displayName?.text, address: addr, saved: !suspicious });
-  }
-  return {
-    ok: true,
-    count: out.length,
-    saved: out.filter(x => x.saved).length,
-    remaining: all.length - shops.length,
-    next:
-      all.length > shops.length
-        ? 'まだ残りがあります。このページを再読み込みすると続きを調べます'
-        : 'すべて調べ終わりました',
-    results: out
-  };
-}
-
 // ---------- 行動ログ（どのボタンが押されたか・どこで迷ったか）----------
 async function saveEvents(text, env) {
   if (text.length > 40000) throw new Error('大きすぎます');
@@ -1569,11 +1488,10 @@ async function adminStats(env, days, exclude) {
     contacts,
     changes,
     newShops: await sb(env, 'shops?select=id,name&reviewed=is.false&order=id.desc&limit=50').catch(() => []),
+    // 地図の場所がまだ入っていないお店（位置は Google から写さない。OpenStreetMap で見て、管理画面で入れる）
     checkShops: await sb(
       env,
-      'shops?select=id,name,address&address=like.' +
-        encodeURIComponent('要確認*') +
-        '&handles_bag=neq.no&in_narita=neq.false&order=id'
+      'shops?select=id,name,address&lat=is.null&handles_bag=neq.no&reviewed=is.true&order=id'
     ).catch(() => []),
     posts: posts.map(p => ({
       id: p.id,
